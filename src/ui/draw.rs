@@ -32,6 +32,9 @@ pub unsafe fn handle_list_custom_draw(app: &App, lparam: LPARAM) -> LRESULT {
         return LRESULT(CDRF_NOTIFYSUBITEMDRAW as isize);
     }
     if stage.0 == (CDDS_ITEMPREPAINT.0 | CDDS_SUBITEM.0) {
+        if app.view_mode != crate::ui::ViewMode::Drives {
+            return LRESULT(CDRF_DODEFAULT as isize);
+        }
         if cd.iSubItem == 3 {
             let item_index = cd.nmcd.dwItemSpec as usize;
             if let Some(drive) = app.drives.get(item_index).copied() {

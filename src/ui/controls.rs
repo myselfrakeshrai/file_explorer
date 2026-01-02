@@ -11,8 +11,8 @@ use windows::{
             Controls::{
                 LVCOLUMNW, LVCFMT_LEFT, LVCF_FMT, LVCF_TEXT, LVCF_WIDTH, LVM_INSERTCOLUMNW,
                 LVM_SETEXTENDEDLISTVIEWSTYLE, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT,
-                LVS_EX_GRIDLINES, LVS_REPORT, TVS_HASBUTTONS, TVS_HASLINES, TVS_LINESATROOT,
-                WC_LISTVIEWW, WC_TABCONTROLW, WC_TREEVIEWW,
+                LVS_EX_GRIDLINES, LVS_REPORT, LVS_SHAREIMAGELISTS, TVS_HASBUTTONS, TVS_HASLINES,
+                TVS_LINESATROOT, WC_LISTVIEWW, WC_TABCONTROLW, WC_TREEVIEWW,
             },
             WindowsAndMessaging::{
                 CreateWindowExW, SendMessageW, WINDOW_EX_STYLE, WINDOW_STYLE, WS_CHILD,
@@ -114,7 +114,7 @@ pub unsafe fn create_controls(app: &mut App) {
         WS_EX_CLIENTEDGE,
         WC_LISTVIEWW,
         w!(""),
-        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | LVS_REPORT),
+        WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | LVS_REPORT | LVS_SHAREIMAGELISTS),
         0,
         0,
         0,

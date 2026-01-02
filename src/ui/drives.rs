@@ -1,5 +1,7 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 
+use std::path::PathBuf;
+
 use windows::{
     core::{PCWSTR, PWSTR},
     Win32::{
@@ -22,7 +24,7 @@ use windows::{
     },
 };
 
-use crate::ui::{App, DriveItem};
+use crate::ui::{App, DriveItem, ViewMode};
 
 const DRIVE_UNKNOWN: u32 = 0;
 const DRIVE_NO_ROOT_DIR: u32 = 1;
@@ -53,17 +55,17 @@ pub unsafe fn init_drive_icons(app: &mut App) {
 }
 
 pub unsafe fn populate_drives(app: &mut App) {
-    let _ = SendMessageW(
-        app.list,
-        LVM_DELETEALLITEMS,
-        WPARAM(0),
-        windows::Win32::Foundation::LPARAM(0),
-    );
-
+    crate::ui::cancel_search(app);
     app.drives.clear();
+    app.entries.clear();
+    app.all_drives.clear();
+    app.all_entries.clear();
+    app.current_path = None;
+    app.view_mode = ViewMode::Drives;
+
+    set_used_header(app.list, "Used");
 
     let drives = GetLogicalDrives();
-    let mut item_index = 0;
     for i in 0..26 {
         if (drives >> i) & 1 == 0 {
             continue;
@@ -72,14 +74,7 @@ pub unsafe fn populate_drives(app: &mut App) {
         let root = format!("{}:\\", letter);
         let root_w = to_wide_null(&root);
 
-        let drive_type = GetDriveTypeW(PCWSTR(root_w.as_ptr()));
-        let type_label = match drive_type {
-            DRIVE_REMOVABLE => "Removable Disk",
-            DRIVE_FIXED => "Local Disk",
-            DRIVE_REMOTE => "Network Drive",
-            DRIVE_UNKNOWN | DRIVE_NO_ROOT_DIR => "Unknown",
-            _ => "Drive",
-        };
+        let type_label = drive_type_label(PCWSTR(root_w.as_ptr()));
 
         let mut vol_name = [0u16; 260];
         let _ = GetVolumeInformationW(
@@ -112,29 +107,39 @@ pub unsafe fn populate_drives(app: &mut App) {
             None,
         );
 
-        let size_text = if total_bytes > 0 {
-            format_bytes(total_bytes)
-        } else {
-            String::new()
-        };
+        app.all_drives.push(DriveItem {
+            total_bytes,
+            free_bytes,
+        });
+        app.all_entries.push(crate::ui::Entry {
+            path: PathBuf::from(&root),
+            is_dir: true,
+            is_up: false,
+            label: display,
+        });
 
-        let type_text = type_label.to_string();
-        let usage_text = if total_bytes > 0 {
-            format!(
-                "{} free of {}",
-                format_bytes(free_bytes),
-                format_bytes(total_bytes)
-            )
-        } else {
-            String::new()
-        };
+    }
 
-        let icon_index = get_drive_icon_index(PCWSTR(root_w.as_ptr()));
+    crate::ui::apply_search_filter(app);
+}
 
-        let name_w = to_wide_null(&display);
+pub unsafe fn render_drives_list(app: &mut App) {
+    let _ = SendMessageW(
+        app.list,
+        LVM_DELETEALLITEMS,
+        WPARAM(0),
+        windows::Win32::Foundation::LPARAM(0),
+    );
+    set_used_header(app.list, "Used");
+
+    for (idx, entry) in app.entries.iter().enumerate() {
+        let drive = app.drives.get(idx).copied().unwrap_or_default();
+        let path_w = to_wide_null(entry.path.to_string_lossy().as_ref());
+        let icon_index = get_drive_icon_index(PCWSTR(path_w.as_ptr()));
+        let name_w = to_wide_null(&entry.label);
         let mut item = LVITEMW::default();
         item.mask = LVIF_TEXT | LVIF_IMAGE;
-        item.iItem = item_index;
+        item.iItem = idx as i32;
         item.iSubItem = 0;
         item.iImage = icon_index;
         item.pszText = PWSTR(name_w.as_ptr() as *mut u16);
@@ -145,16 +150,39 @@ pub unsafe fn populate_drives(app: &mut App) {
             windows::Win32::Foundation::LPARAM(&item as *const _ as isize),
         );
 
-        set_list_subitem(app.list, item_index, 1, &size_text);
-        set_list_subitem(app.list, item_index, 2, &type_text);
-        set_list_subitem(app.list, item_index, 3, &usage_text);
+        let size_text = if drive.total_bytes > 0 {
+            format_bytes(drive.total_bytes)
+        } else {
+            String::new()
+        };
+        let type_text = drive_type_label(PCWSTR(path_w.as_ptr()));
+        let usage_text = if drive.total_bytes > 0 {
+            format!(
+                "{} free of {}",
+                format_bytes(drive.free_bytes),
+                format_bytes(drive.total_bytes)
+            )
+        } else {
+            String::new()
+        };
+        set_list_subitem(app.list, idx as i32, 1, &size_text);
+        set_list_subitem(app.list, idx as i32, 2, &type_text);
+        set_list_subitem(app.list, idx as i32, 3, &usage_text);
+    }
+}
 
-        app.drives.push(DriveItem {
-            total_bytes,
-            free_bytes,
-        });
-
-        item_index += 1;
+pub fn set_used_header(list: HWND, label: &str) {
+    let text_w = to_wide_null(label);
+    let mut col = windows::Win32::UI::Controls::LVCOLUMNW::default();
+    col.mask = windows::Win32::UI::Controls::LVCF_TEXT;
+    col.pszText = PWSTR(text_w.as_ptr() as *mut u16);
+    unsafe {
+        let _ = SendMessageW(
+            list,
+            windows::Win32::UI::Controls::LVM_SETCOLUMNW,
+            WPARAM(3),
+            windows::Win32::Foundation::LPARAM(&col as *const _ as isize),
+        );
     }
 }
 
@@ -199,6 +227,17 @@ fn get_drive_icon_index(path: PCWSTR) -> i32 {
         )
     };
     sfi.iIcon
+}
+
+fn drive_type_label(root: PCWSTR) -> String {
+    let drive_type = unsafe { GetDriveTypeW(root) };
+    match drive_type {
+        DRIVE_REMOVABLE => "Removable Disk".to_string(),
+        DRIVE_FIXED => "Local Disk".to_string(),
+        DRIVE_REMOTE => "Network Drive".to_string(),
+        DRIVE_UNKNOWN | DRIVE_NO_ROOT_DIR => "Unknown".to_string(),
+        _ => "Drive".to_string(),
+    }
 }
 
 fn to_wide_null(value: &str) -> Vec<u16> {

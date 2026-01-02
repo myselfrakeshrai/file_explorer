@@ -11,22 +11,24 @@ use windows::{
         UI::{
             Controls::{
                 InitCommonControlsEx, ICC_LISTVIEW_CLASSES, ICC_TAB_CLASSES, ICC_TREEVIEW_CLASSES,
-                INITCOMMONCONTROLSEX, NMHDR, NM_CUSTOMDRAW,
+                INITCOMMONCONTROLSEX, NMHDR, NM_CUSTOMDRAW, NM_DBLCLK, LVN_ITEMACTIVATE,
             },
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, LoadCursorW,
                 PostQuitMessage, RegisterClassW, SetWindowLongPtrW, ShowWindow, TranslateMessage,
                 CW_USEDEFAULT, GWLP_USERDATA, HMENU, IDC_ARROW, MSG, SW_SHOW, WINDOW_EX_STYLE,
-                WM_COMMAND, WM_CREATE, WM_DESTROY, WM_NCCREATE, WM_NCDESTROY, WM_NOTIFY,
+                WM_APP, WM_COMMAND, WM_CREATE, WM_DESTROY, WM_NCCREATE, WM_NCDESTROY, WM_NOTIFY,
                 WM_SETTINGCHANGE, WM_SIZE, WNDCLASSW, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
+                EN_CHANGE,
             },
         },
     },
 };
 
 use crate::ui::{
-    app_from_hwnd, apply_theme, create_controls, handle_list_custom_draw, layout_controls,
-    populate_drives, App, ID_COPY, ID_MOVE,
+    app_from_hwnd, apply_theme, create_controls, handle_list_activate, handle_list_custom_draw,
+    handle_search_change, handle_search_results, layout_controls, populate_drives, App, ID_COPY,
+    ID_MOVE, ID_SEARCH,
 };
 
 pub fn run() -> windows::core::Result<()> {
@@ -81,6 +83,7 @@ pub fn run() -> windows::core::Result<()> {
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    const WM_SEARCH_RESULTS: u32 = WM_APP + 1;
     match msg {
         WM_NCCREATE => {
             let createstruct = &*(lparam.0 as *const windows::Win32::UI::WindowsAndMessaging::CREATESTRUCTW);
@@ -107,6 +110,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_COMMAND => {
             let cmd_id = (wparam.0 & 0xffff) as i32;
+            let notify = ((wparam.0 >> 16) & 0xffff) as u16;
+            if let Some(app) = app_from_hwnd(hwnd) {
+                if cmd_id == ID_SEARCH && notify == EN_CHANGE as u16 {
+                    handle_search_change(app);
+                }
+            }
             if cmd_id == ID_COPY || cmd_id == ID_MOVE {
                 let title = if cmd_id == ID_COPY { w!("Copy") } else { w!("Move") };
                 let message = w!("Command wiring placeholder. Next step: hook into selection and file ops.");
@@ -125,14 +134,27 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }
             return LRESULT(0);
         }
+        WM_SEARCH_RESULTS => {
+            let task_id = wparam.0 as u64;
+            let results_ptr = lparam.0 as *mut Vec<crate::ui::Entry>;
+            if let Some(app) = app_from_hwnd(hwnd) {
+                handle_search_results(app, task_id, results_ptr);
+            } else if !results_ptr.is_null() {
+                unsafe { drop(Box::from_raw(results_ptr)) };
+            }
+            return LRESULT(0);
+        }
         WM_NOTIFY => {
             let hdr = &*(lparam.0 as *const NMHDR);
-            if hdr.code == NM_CUSTOMDRAW as u32 {
-                if let Some(app) = app_from_hwnd(hwnd) {
+            if let Some(app) = app_from_hwnd(hwnd) {
+                if hdr.code == NM_CUSTOMDRAW as u32 {
                     let result = handle_list_custom_draw(app, lparam);
                     if result.0 != 0 {
                         return result;
                     }
+                }
+                if hdr.code == NM_DBLCLK as u32 || hdr.code == LVN_ITEMACTIVATE as u32 {
+                    handle_list_activate(app);
                 }
             }
             return LRESULT(0);

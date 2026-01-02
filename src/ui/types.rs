@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::{Arc, atomic::AtomicBool};
 
 use windows::Win32::{Foundation::HWND, UI::Controls::HIMAGELIST};
 
@@ -27,6 +28,7 @@ impl Default for ViewMode {
     }
 }
 
+#[derive(Clone)]
 pub struct Entry {
     pub path: PathBuf,
     pub is_dir: bool,
@@ -46,8 +48,13 @@ pub struct App {
     pub drives: Vec<DriveItem>,
     pub drive_icons: Option<HIMAGELIST>,
     pub entries: Vec<Entry>,
+    pub all_entries: Vec<Entry>,
+    pub all_drives: Vec<DriveItem>,
     pub current_path: Option<PathBuf>,
     pub view_mode: ViewMode,
+    pub search_query: String,
+    pub search_task_id: u64,
+    pub search_cancel: Option<Arc<AtomicBool>>,
 }
 
 pub fn app_from_hwnd(hwnd: HWND) -> Option<&'static mut App> {
