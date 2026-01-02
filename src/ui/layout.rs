@@ -15,6 +15,7 @@ pub unsafe fn layout_controls(app: &App) {
 
     let padding = 8;
     let top_bar_height = 28;
+    let progress_height = 6;
     let tabs_height = 28;
     let button_width = 90;
     let search_width = (width - padding * 4 - button_width * 2).max(100);
@@ -50,6 +51,16 @@ pub unsafe fn layout_controls(app: &App) {
     );
 
     y += top_bar_height + padding;
+    let _ = windows::Win32::UI::WindowsAndMessaging::MoveWindow(
+        app.progress,
+        padding,
+        y,
+        width - padding * 2,
+        progress_height,
+        true,
+    );
+
+    y += progress_height + padding;
     let _ = windows::Win32::UI::WindowsAndMessaging::MoveWindow(
         app.tabs,
         padding,

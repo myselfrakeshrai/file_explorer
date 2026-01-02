@@ -136,7 +136,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_SEARCH_RESULTS => {
             let task_id = wparam.0 as u64;
-            let results_ptr = lparam.0 as *mut Vec<crate::ui::Entry>;
+            let results_ptr = lparam.0 as *mut crate::ui::SearchChunk;
             if let Some(app) = app_from_hwnd(hwnd) {
                 handle_search_results(app, task_id, results_ptr);
             } else if !results_ptr.is_null() {

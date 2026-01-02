@@ -45,6 +45,7 @@ pub struct App {
     pub tabs: HWND,
     pub tree: HWND,
     pub list: HWND,
+    pub progress: HWND,
     pub drives: Vec<DriveItem>,
     pub drive_icons: Option<HIMAGELIST>,
     pub entries: Vec<Entry>,
@@ -55,6 +56,7 @@ pub struct App {
     pub search_query: String,
     pub search_task_id: u64,
     pub search_cancel: Option<Arc<AtomicBool>>,
+    pub search_active: bool,
 }
 
 pub fn app_from_hwnd(hwnd: HWND) -> Option<&'static mut App> {

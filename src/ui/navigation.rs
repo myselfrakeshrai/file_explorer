@@ -73,31 +73,37 @@ pub unsafe fn populate_directory(app: &mut App, path: PathBuf) {
 pub unsafe fn render_directory_list(app: &mut App) {
     clear_list(app.list);
     set_used_header(app.list, "Modified");
+    let entries = app.entries.clone();
+    append_directory_entries(app, &entries);
+}
 
-    for (idx, entry) in app.entries.iter().enumerate() {
+pub unsafe fn append_directory_entries(app: &mut App, entries: &[Entry]) {
+    let start = app.entries.len() - entries.len();
+    for (offset, entry) in entries.iter().enumerate() {
+        let idx = (start + offset) as i32;
         let icon_index = get_icon_index(&entry.path, entry.is_dir || entry.is_up);
-        insert_list_item(app.list, idx as i32, &entry.label, icon_index);
+        insert_list_item(app.list, idx, &entry.label, icon_index);
         if entry.is_up {
-            set_list_subitem(app.list, idx as i32, 1, "");
-            set_list_subitem(app.list, idx as i32, 2, "Up");
-            set_list_subitem(app.list, idx as i32, 3, "");
+            set_list_subitem(app.list, idx, 1, "");
+            set_list_subitem(app.list, idx, 2, "Up");
+            set_list_subitem(app.list, idx, 3, "");
             continue;
         }
 
         if entry.is_dir {
-            set_list_subitem(app.list, idx as i32, 1, "");
+            set_list_subitem(app.list, idx, 1, "");
             let type_label = file_type_label(&entry.path, true);
             let modified = modified_label(&entry.path);
-            set_list_subitem(app.list, idx as i32, 2, &type_label);
-            set_list_subitem(app.list, idx as i32, 3, &modified);
+            set_list_subitem(app.list, idx, 2, &type_label);
+            set_list_subitem(app.list, idx, 3, &modified);
         } else {
             let size = entry.path.metadata().map(|m| m.len()).unwrap_or(0);
             let size_label = format_bytes(size);
             let type_label = file_type_label(&entry.path, false);
             let modified = modified_label(&entry.path);
-            set_list_subitem(app.list, idx as i32, 1, &size_label);
-            set_list_subitem(app.list, idx as i32, 2, &type_label);
-            set_list_subitem(app.list, idx as i32, 3, &modified);
+            set_list_subitem(app.list, idx, 1, &size_label);
+            set_list_subitem(app.list, idx, 2, &type_label);
+            set_list_subitem(app.list, idx, 3, &modified);
         }
     }
 }

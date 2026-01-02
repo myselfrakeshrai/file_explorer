@@ -11,8 +11,9 @@ use windows::{
             Controls::{
                 LVCOLUMNW, LVCFMT_LEFT, LVCF_FMT, LVCF_TEXT, LVCF_WIDTH, LVM_INSERTCOLUMNW,
                 LVM_SETEXTENDEDLISTVIEWSTYLE, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT,
-                LVS_EX_GRIDLINES, LVS_REPORT, LVS_SHAREIMAGELISTS, TVS_HASBUTTONS, TVS_HASLINES,
-                TVS_LINESATROOT, WC_LISTVIEWW, WC_TABCONTROLW, WC_TREEVIEWW,
+                LVS_EX_GRIDLINES, LVS_REPORT, LVS_SHAREIMAGELISTS, PBS_MARQUEE, PROGRESS_CLASSW,
+                TVS_HASBUTTONS, TVS_HASLINES, TVS_LINESATROOT, WC_LISTVIEWW, WC_TABCONTROLW,
+                WC_TREEVIEWW,
             },
             WindowsAndMessaging::{
                 CreateWindowExW, SendMessageW, WINDOW_EX_STYLE, WINDOW_STYLE, WS_CHILD,
@@ -125,6 +126,22 @@ pub unsafe fn create_controls(app: &mut App) {
         None,
     )
     .expect("CreateWindowExW list failed");
+
+    app.progress = CreateWindowExW(
+        WINDOW_EX_STYLE(0),
+        PROGRESS_CLASSW,
+        w!(""),
+        WINDOW_STYLE(WS_CHILD.0 | PBS_MARQUEE),
+        0,
+        0,
+        0,
+        0,
+        app.hwnd,
+        windows::Win32::UI::WindowsAndMessaging::HMENU(0 as *mut c_void),
+        hinstance,
+        None,
+    )
+    .expect("CreateWindowExW progress failed");
 
     apply_theme(app);
     init_drive_icons(app);
